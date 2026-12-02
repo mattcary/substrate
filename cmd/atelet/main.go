@@ -142,6 +142,7 @@ var (
 	snapshotDetachWorkers     = pflag.Int("snapshot-detach-workers", snapshottracker.DefaultDetachWorkers, "How many background detaches atelet runs at once.")
 	snapshotReportWorkers     = pflag.Int("snapshot-report-workers", snapshottracker.DefaultReportWorkers, "How many background snapshot state reports atelet runs at once.")
 	snapshotReportGiveUpAfter = pflag.Duration("snapshot-report-give-up-after", snapshottracker.DefaultReportGiveUpAfter, "How long after a background upload or detach atelet keeps retrying a failed snapshot state report before giving up on it.")
+	asyncTrash                = pflag.Bool("async-trash", false, "Retire actor directories and superseded local snapshots into per-mount .trash directories for background removal instead of deleting them synchronously.")
 )
 
 var _ imagecache.CandidateKeychain = (*credentialprovider.Keychain)(nil)
@@ -409,7 +410,10 @@ func main() {
 	// once the gRPC server has drained, so background snapshot work keeps
 	// running while in-flight RPCs finish.
 	trackerCtx, stopTracker := context.WithCancel(ctx)
-	trashReaper := trash.New(trackerCtx)
+	var trashReaper *trash.Reaper
+	if *asyncTrash {
+		trashReaper = trash.New(trackerCtx)
+	}
 	store := &trackerStore{}
 	snapshots := snapshottracker.New(trackerCtx, store, clock.RealClock{},
 		snapshottracker.WithBootCheck(localSnapshotBootCheck(bootID)),
